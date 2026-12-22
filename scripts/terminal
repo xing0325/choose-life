@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eu
+[[ ${XDG_CURRENT_DESKTOP:-} = GNOME ]] || exec /usr/bin/kitty "$@"
+root=$(dirname "$(dirname "$(realpath "$0")")")
+edition=$(cat "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/choose-life@local/edition" 2>/dev/null || echo orange)
+[[ $edition = red ]] || edition=orange
+export CHOOSE_PLATE="$root/profiles/$edition"
+exec /usr/bin/kitty --config "$HOME/.config/kitty/kitty.conf" --config "$CHOOSE_PLATE.conf" -o "shell=/usr/bin/fish -C 'source $root/profiles/greeting.fish'" "$@"

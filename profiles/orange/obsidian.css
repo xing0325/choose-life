@@ -1,0 +1,12 @@
+.theme-dark {
+  --background-primary: #191a19;
+  --background-secondary: #222321;
+  --background-modifier-border: #41423e;
+  --text-normal: #d8d5cc;
+  --text-muted: #a19f97;
+  --text-accent: #d58a56;
+  --interactive-accent: #d58a56;
+  --text-on-accent: #191a19;
+  --link-color: #d58a56;
+  --text-selection: #41423e;
+}

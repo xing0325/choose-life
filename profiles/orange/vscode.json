@@ -1,0 +1,14 @@
+{
+  "workbench.colorCustomizations": {
+    "editor.background": "#191A19",
+    "editor.foreground": "#D8D5CC",
+    "editorCursor.foreground": "#d58a56",
+    "editor.selectionBackground": "#41423E",
+    "activityBar.background": "#222321",
+    "sideBar.background": "#222321",
+    "statusBar.background": "#2C2D2A",
+    "statusBar.foreground": "#D8D5CC",
+    "focusBorder": "#d58a56"
+  },
+  "terminal.integrated.minimumContrastRatio": 4.5
+}

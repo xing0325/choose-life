@@ -1,0 +1,148 @@
+#!/usr/bin/python
+import os,sys,shutil,json
+from pathlib import Path
+from gi.repository import Gio,GLib
+if os.getenv('XDG_CURRENT_DESKTOP')!='GNOME':sys.exit('仅在标准 GNOME 会话可用')
+root=Path(__file__).resolve().parent
+data=Path(GLib.get_user_data_dir())
+uid='choose-life@local'
+dest=data/'gnome-shell/extensions'/uid
+src=root/'themes'/uid
+app=data/'applications/choose-life.desktop'
+template=root/'profiles/choose-life.desktop'
+bg=Gio.Settings.new('org.gnome.desktop.background')
+shell=Gio.Settings.new('org.gnome.shell')
+key=Gio.Settings.new_with_path('org.gnome.settings-daemon.plugins.media-keys.custom-keybinding','/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/desk-terminal/')
+cmd=str(root/'scripts/terminal')
+old='/usr/bin/kitty'
+rail=Path.home()/'Pictures/Wallpapers/trainspotting-grey-red.png'
+pictures=[rail]+[root/x for x in (root/'wallpapers/index').read_text().splitlines()]
+keys=['picture-uri','picture-uri-dark']
+state=root/'backups/last.json'
+def wall(i):
+ p=pictures[i]
+ if not p.is_file():sys.exit('找不到壁纸')
+ bg.delay()
+ for k in keys:
+  if not bg.set_string(k,p.as_uri()):sys.exit('无法写入壁纸')
+ bg.apply()
+ state.write_text(json.dumps({'uri':p.as_uri()}))
+def edition(name):
+ if name not in ('orange','red'):sys.exit('orange / red')
+ (dest/'edition').write_text(name+'\n')
+def register(on):
+ for k in ['enabled-extensions','disabled-extensions']:
+  a=shell.get_strv(k)
+  b=[x for x in a if x!=uid]
+  if on and k=='enabled-extensions':b.append(uid)
+  if a!=b:
+   if b or (root/'backups'/k).read_text().strip():shell.set_strv(k,b)
+   else:shell.reset(k)
+terminal=data/'applications/choose-life-kitty.desktop'
+termfile=root/'profiles/choose-life-kitty.desktop'
+prefs=Path(GLib.get_user_config_dir())/'gnome-xdg-terminals.list'
+baseline=(root/'backups/stills/gnome-xdg-terminals.list').read_bytes()
+with_kitty=b'choose-life-kitty.desktop\n'+baseline
+def install_terminal():
+ if terminal.exists() and terminal.read_bytes()!=termfile.read_bytes():sys.exit('同名终端入口已存在')
+ if not terminal.exists():shutil.copyfile(termfile,terminal)
+ if prefs.exists() and prefs.read_bytes()==baseline:prefs.write_bytes(with_kitty)
+kim=data/'gnome-shell/extensions/kimpanel@kde.org/user.css'
+fallback=root/'profiles/kimpanel-user.css'
+def input_style(on):
+ base=kim.with_name('stylesheet.css')
+ if on and base.is_file() and not kim.exists() and not kim.is_symlink() and base.read_bytes()==(root/'backups/lock/kimpanel.css').read_bytes():
+  with kim.open('xb') as f:f.write(fallback.read_bytes())
+ if not on and kim.is_file() and kim.read_bytes()==fallback.read_bytes():kim.unlink()
+def kitty_keys(on):
+ config=Path(GLib.get_user_config_dir())/'xremap/gnome.yml'
+ original=root/'backups/lock/gnome.yml'
+ desired=root/'profiles/gnome.yml'
+ before,after=(original,desired) if on else (desired,original)
+ if not config.is_file() or config.is_symlink():return
+ if config.read_bytes()==before.read_bytes():
+  import tempfile
+  with tempfile.NamedTemporaryFile(dir=config.parent,delete=False) as f:
+   f.write(after.read_bytes())
+   os.fchmod(f.fileno(),config.stat().st_mode & 0o777)
+  os.replace(f.name,config)
+ elif config.read_bytes()!=after.read_bytes():
+  print('GNOME 改键配置已有其他变化，已保留。')
+def apply():
+ if key.get_string('command') not in [old,cmd]:sys.exit('终端入口已由用户修改')
+ if app.exists() and app.read_bytes()!=template.read_bytes():sys.exit('已有同名启动器')
+ if not dest.exists():shutil.copytree(src,dest)
+ if any((dest/f.name).read_bytes()!=f.read_bytes() for f in src.iterdir() if f.name!='edition'):sys.exit('扩展已修改')
+ app.parent.mkdir(parents=True,exist_ok=True)
+ if not app.exists():shutil.copyfile(template,app)
+ install_terminal()
+ input_style(True)
+ kitty_keys(True)
+ register(True)
+ if not key.set_string('command',cmd):sys.exit('无法写入终端入口')
+ edition('orange')
+ wall(0)
+def undo():
+ if state.exists():
+  uri=json.loads(state.read_text())['uri']
+  for k in keys:
+   if bg.get_string(k)==uri:bg.set_string(k,rail.as_uri())
+ if key.get_string('command')==cmd:key.set_string('command',old)
+ if prefs.exists() and prefs.read_bytes()==with_kitty:prefs.write_bytes(baseline)
+ if terminal.exists() and terminal.read_bytes()==termfile.read_bytes():terminal.unlink()
+ input_style(False)
+ kitty_keys(False)
+ register(False)
+ Gio.Settings.sync()
+ if app.is_file() and app.read_bytes()==template.read_bytes():app.unlink()
+ if dest.is_dir() and not dest.is_symlink() and {p.name for p in dest.iterdir()}=={p.name for p in src.iterdir()} and all((dest/p.name).read_bytes()==p.read_bytes() for p in src.iterdir() if p.name!='edition') and (dest/'edition').read_text().strip() in ('orange','red'):
+  shutil.rmtree(dest)
+def gui():
+ import gi
+ gi.require_version('Gtk','4.0')
+ from gi.repository import Gtk,Gdk
+ a=Gtk.Application(application_id='local.chichu.ChooseLife')
+ def show(a):
+  w=Gtk.ApplicationWindow(application=a,title='Choose Life  /  猜火车',default_width=1030,default_height=770)
+  css=Gtk.CssProvider()
+  css.load_from_data(b'window {background:#191a19;color:#d8d5cc;} button {background:#2c2d2a;color:#e3e0d8;} button:hover {background:#41423e;} .plate-title {font: bold 34px "Nimbus Sans";color:#d58a56;}')
+  Gtk.StyleContext.add_provider_for_display(w.get_display(),css,600)
+  b=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=14,margin_top=18,margin_bottom=18,margin_start=24,margin_end=24)
+  w.set_child(b)
+  bar=Gtk.Box(spacing=10)
+  b.append(bar)
+  title=Gtk.Label(label='choose life.',hexpand=True,xalign=0)
+  title.add_css_class('plate-title')
+  bar.append(title)
+  status=Gtk.Label(label='选择壁纸或切换配色',xalign=0)
+  for e,l in [('orange','01   Faded Orange'),('red','02   Oxblood')]:
+   btn=Gtk.Button(label=l)
+   btn.connect('clicked',lambda _,e=e,l=l:(edition(e),status.set_label(l+'  ·  终端配色在新窗口生效')))
+   bar.append(btn)
+  sc=Gtk.ScrolledWindow(vexpand=True)
+  b.append(sc)
+  grid=Gtk.Grid(column_spacing=12,row_spacing=12,column_homogeneous=True)
+  sc.set_child(grid)
+  for j,i in enumerate(range(len(pictures))):
+   p=pictures[i]
+   v=Gtk.Box(orientation=Gtk.Orientation.VERTICAL,spacing=6)
+   pic=Gtk.Picture.new_for_filename(str(root/'previews'/f'{i:02}.jpg'))
+   pic.set_size_request(225,165)
+   v.append(pic)
+   label=p.stem.replace('-','  ') if i else '00  铁路原图'
+   v.append(Gtk.Label(label=label,xalign=0))
+   btn=Gtk.Button(child=v)
+   btn.connect('clicked',lambda _,i=i,l=label:(wall(i),Gio.Settings.sync(),status.set_label('已应用   '+l)))
+   grid.attach(btn,j%3,j//3,1,1)
+  b.append(status)
+  w.present()
+ a.connect('activate',show)
+ a.run([])
+args=sys.argv[1:] or ['gallery']
+if args[0]=='apply':apply()
+elif args[0]=='rollback':undo()
+elif args[0]=='theme':edition(args[1])
+elif args[0]=='wall' and args[1].isdigit() and int(args[1])<len(pictures):wall(int(args[1]))
+elif args[0]=='gallery':gui()
+else:sys.exit('apply | rollback | theme orange/red | wall 00–13 | gallery')
+Gio.Settings.sync()

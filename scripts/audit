@@ -1,0 +1,4 @@
+#!/bin/bash
+cd "$HOME"
+find .config/{gtk-3.0,gtk-4.0,fontconfig,niri,dms,alacritty,kitty,fish,fastfetch,autostart,systemd/user,xremap} .local/state/dms/session.json Pictures/Wallpapers/trainspotting-grey-red.png /usr/local/bin/niri-dms-session -type f -print0 | sort -z | xargs -0 sha256sum
+for k in interface background wm/preferences peripherals;do dconf dump /org/gnome/desktop/$k/|sha256sum;done

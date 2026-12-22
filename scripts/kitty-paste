@@ -1,0 +1,23 @@
+#!/usr/bin/bash
+# GNOME only. Query advertised types on the user's shortcut, never the payload.
+set -eu
+[[ ${XDG_CURRENT_DESKTOP:-} == GNOME && -n ${WAYLAND_DISPLAY:-} ]] || exit 1
+kitty_focused() {
+    [[ $(/usr/bin/busctl --user --timeout=350ms call org.gnome.Shell /com/k0kubun/Xremap com.k0kubun.Xremap WMClass 2>/dev/null) == 's "kitty"' ]]
+}
+kitty_focused || exit 1
+types=$(/usr/bin/timeout 0.45 /usr/bin/wl-paste --list-types 2>/dev/null) || exit 1
+[[ -n $types ]] || exit 1
+if /usr/bin/grep -q '^image/' <<<"$types"; then
+    keys=(29:1 47:1 47:0 29:0)
+else
+    keys=(29:1 42:1 47:1 47:0 42:0 29:0)
+fi
+# Mutter gives the format query a short-lived Wayland surface.
+for attempt in 1 2 3; do
+    if kitty_focused; then
+        exec /usr/bin/ydotool key --key-delay 8 "${keys[@]}"
+    fi
+    sleep .02
+done
+exit 1
